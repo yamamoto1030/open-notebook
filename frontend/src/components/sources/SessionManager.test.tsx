@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { SessionManager } from './SessionManager'
 import type { BaseChatSession } from '@/lib/types/api'
@@ -36,14 +36,20 @@ const makeSessions = (count: number): BaseChatSession[] =>
     model_override: null,
   }))
 
-const renderManager = (sessions: BaseChatSession[]) =>
+const renderManager = (
+  sessions: BaseChatSession[],
+  handlers: {
+    onCreateSession?: (title: string) => void
+    onUpdateSession?: (id: string, title: string) => void
+  } = {}
+) =>
   render(
     <SessionManager
       sessions={sessions}
       currentSessionId={null}
-      onCreateSession={vi.fn()}
+      onCreateSession={handlers.onCreateSession ?? vi.fn()}
       onSelectSession={vi.fn()}
-      onUpdateSession={vi.fn()}
+      onUpdateSession={handlers.onUpdateSession ?? vi.fn()}
       onDeleteSession={vi.fn()}
       loadingSessions={false}
     />
@@ -75,5 +81,79 @@ describe('SessionManager dialog scrolling', () => {
     expect(scrollArea.className).toContain('flex-1')
     expect(scrollArea.className).toContain('min-h-0')
     expect(scrollArea.className.split(/\s+/)).not.toContain('h-full')
+  })
+})
+
+describe('SessionManager title inputs with an IME', () => {
+  // Buttons are icon-only: [new session, edit session 0, delete session 0]
+  const openCreate = () => fireEvent.click(screen.getAllByRole('button')[0])
+  const openEdit = () => fireEvent.click(screen.getAllByRole('button')[1])
+
+  it('creates a session on a plain Enter', () => {
+    const onCreateSession = vi.fn()
+    renderManager([], { onCreateSession })
+    openCreate()
+    const input = screen.getByPlaceholderText('chat.sessionTitlePlaceholder')
+
+    fireEvent.change(input, { target: { value: '  New chat  ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(onCreateSession).toHaveBeenCalledWith('New chat')
+  })
+
+  it.each([
+    { name: 'isComposing', event: { key: 'Enter', isComposing: true } },
+    { name: 'keyCode 229 (Safari)', event: { key: 'Enter', keyCode: 229 } },
+  ])('does not create a session on the Enter that confirms a conversion ($name)', ({ event }) => {
+    const onCreateSession = vi.fn()
+    renderManager([], { onCreateSession })
+    openCreate()
+    const input = screen.getByPlaceholderText('chat.sessionTitlePlaceholder')
+
+    fireEvent.change(input, { target: { value: '日本語' } })
+    fireEvent.keyDown(input, event)
+
+    expect(onCreateSession).not.toHaveBeenCalled()
+    expect(input).toHaveValue('日本語')
+  })
+
+  it('saves a renamed session on a plain Enter', () => {
+    const onUpdateSession = vi.fn()
+    renderManager(makeSessions(1), { onUpdateSession })
+    openEdit()
+    const input = screen.getByDisplayValue('Session 0')
+
+    fireEvent.change(input, { target: { value: 'Renamed' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(onUpdateSession).toHaveBeenCalledWith('session:0', 'Renamed')
+  })
+
+  it('keeps renaming when Enter or Escape only end an IME conversion', () => {
+    const onUpdateSession = vi.fn()
+    renderManager(makeSessions(1), { onUpdateSession })
+    openEdit()
+    const input = screen.getByDisplayValue('Session 0')
+
+    fireEvent.change(input, { target: { value: 'にほんご' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+
+    expect(onUpdateSession).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('にほんご')).toBeInTheDocument()
+  })
+
+  it('cancels renaming on a plain Escape', () => {
+    const onUpdateSession = vi.fn()
+    renderManager(makeSessions(1), { onUpdateSession })
+    openEdit()
+    const input = screen.getByDisplayValue('Session 0')
+
+    fireEvent.change(input, { target: { value: 'Changed' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+
+    expect(onUpdateSession).not.toHaveBeenCalled()
+    expect(screen.queryByDisplayValue('Changed')).not.toBeInTheDocument()
+    expect(screen.getByText('Session 0')).toBeInTheDocument()
   })
 })

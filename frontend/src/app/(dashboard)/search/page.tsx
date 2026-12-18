@@ -24,6 +24,7 @@ import { StreamingResponse } from '@/components/search/StreamingResponse'
 import { AdvancedModelsDialog } from '@/components/search/AdvancedModelsDialog'
 import { SaveToNotebooksDialog } from '@/components/search/SaveToNotebooksDialog'
 import { NotebookScopeSelector } from '@/components/search/NotebookScopeSelector'
+import { isImeComposing } from '@/lib/utils/keyboard'
 
 export default function SearchPage() {
   const { t } = useTranslation()
@@ -103,7 +104,8 @@ export default function SearchPage() {
     })
   }, [searchQuery, searchType, searchSources, searchNotes, scopeNotebookIds, searchMutation])
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeComposing(e)) return
     if (e.key === 'Enter') {
       handleSearch()
     }
@@ -352,7 +354,7 @@ export default function SearchPage() {
                       placeholder={t('searchPage.enterSearchPlaceholder')}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyPress={handleKeyPress}
+                      onKeyDown={handleSearchKeyDown}
                       disabled={searchMutation.isPending}
                       className="flex-1"
                       aria-label={t('common.accessibility.enterSearch')}

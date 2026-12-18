@@ -130,6 +130,36 @@ describe('SearchPage', () => {
     mockUseModalManager.mockReturnValue({ openModal } as unknown as ReturnType<typeof useModalManager>)
   })
 
+  describe('search box with an IME', () => {
+    const typeQuery = () => {
+      const mutate = vi.fn()
+      mockUseSearch.mockReturnValue({
+        data: undefined,
+        isPending: false,
+        mutate,
+      } as unknown as ReturnType<typeof useSearch>)
+      render(<SearchPage />)
+      const input = screen.getByRole('textbox', { name: 'common.accessibility.enterSearch' })
+      fireEvent.change(input, { target: { value: '日本語' } })
+      return { input, mutate }
+    }
+
+    it('searches on a plain Enter', () => {
+      const { input, mutate } = typeQuery()
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(mutate).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      { name: 'isComposing', event: { key: 'Enter', isComposing: true } },
+      { name: 'keyCode 229 (Safari)', event: { key: 'Enter', keyCode: 229 } },
+    ])('does not search on the Enter that confirms a conversion ($name)', ({ event }) => {
+      const { input, mutate } = typeQuery()
+      fireEvent.keyDown(input, event)
+      expect(mutate).not.toHaveBeenCalled()
+    })
+  })
+
   it('opens the record that matched instead of its parent source', () => {
     render(<SearchPage />)
 

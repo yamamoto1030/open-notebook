@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useId, type RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/lib/hooks/use-translation'
+import { isImeComposing } from '@/lib/utils/keyboard'
 
 interface InlineEditProps {
   value: string
@@ -73,11 +74,8 @@ export function InlineEdit({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    // Keys pressed while an IME (Japanese, Chinese, Korean) is composing belong
-    // to the IME: Enter confirms the conversion and Escape cancels it, so they
-    // must not save or cancel the edit. Safari can report isComposing as false
-    // on the confirming Enter, so keyCode 229 is checked as well.
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    // Enter and Escape pressed while an IME is composing belong to the IME.
+    if (isImeComposing(e)) return
 
     if (e.key === 'Enter' && !multiline) {
       e.preventDefault()
